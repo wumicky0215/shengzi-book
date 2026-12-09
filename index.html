@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>8×14 田字格全格可編輯生字簿（15×15mm・三頁 A4 列印版）</title>
+<style>
+  :root {
+    --grid-color: #739f35;
+    --char-color: #739f35;
+    --char-size: 32pt;
+    --char-offset-y: 0mm;
+    --kai-font: "ZihiKaiStd-Regular", "ZihiKaiStd", "字嗨標楷體", "BiauKaiTC", "BiauKai", "標楷體-繁", "DFKai-SB", "標楷體", "Kaiti TC", serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background: #eef1f5;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+    color: #2c3e50;
+  }
+
+  /* ===== 螢幕專用工具列（列印時自動隱藏） ===== */
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: #ffffff;
+    border-bottom: 1px solid #d5dde5;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    padding: 12px 18px;
+  }
+
+  .toolbar-inner {
+    max-width: 1000px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .toolbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+  }
+
+  .toolbar-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #2f5d1e;
+    margin-right: auto;
+  }
+
+  .ctrl-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    background: #f6f8fa;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid #e1e6ec;
+  }
+
+  .ctrl-group label {
+    font-weight: 600;
+    color: #495057;
+    white-space: nowrap;
+  }
+
+  .ctrl-group select {
+    font-size: 13px;
+    padding: 2px 6px;
+    border: 1px solid #cbd3dc;
+    border-radius: 4px;
+    background: #fff;
+  }
+
+  .ctrl-group input[type="range"] {
+    width: 78px;
+    cursor: pointer;
+  }
+
+  .batch-input {
+    flex: 1;
+    min-width: 220px;
+    padding: 6px 10px;
+    font-size: 14px;
+    border: 1px solid #c5cfd9;
+    border-radius: 6px;
+    font-family: var(--kai-font);
+  }
+
+  .btn {
+    border: none;
+    border-radius: 6px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .btn-primary {
+    background: #5b8c2a;
+    color: #fff;
+  }
+  .btn-primary:hover { background: #4a7321; }
+
+  .btn-print {
+    background: #1f6feb;
+    color: #fff;
+  }
+  .btn-print:hover { background: #1858c0; }
+
+  .btn-danger {
+    background: #fde8e8;
+    color: #c92a2a;
+  }
+  .btn-danger:hover { background: #fbd5d5; }
+
+  .tip-bar {
+    font-size: 12px;
+    color: #5c6b7a;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  /* ===== 預覽區 ===== */
+  .pages-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 24px 12px 48px;
+  }
+
+  .page-badge {
+    font-size: 13px;
+    font-weight: 600;
+    color: #5c6b7a;
+    margin-bottom: 6px;
+    text-align: center;
+  }
+
+  /* ===== A4 頁面精準尺寸 (210mm × 297mm) ===== */
+  /* 格子總寬 8 × (15mm + 5mm) = 160mm → 左右留白各 25mm */
+  /* 格子總高 22mm(頁首) + 105mm(上7格) + 2mm(中隔線) + 105mm(下7格) = 234mm → 上下留白各 31.5mm */
+  .a4-page {
+    width: 210mm;
+    height: 297mm;
+    background: #ffffff;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* 使用 content-box 讓外框線長在 160mm × 234mm 之外，確保每個田字格精準為 15mm × 15mm、注音格精準 5mm */
+  .sheet-frame {
+    box-sizing: content-box;
+    width: 160mm;
+    height: 234mm;
+    border: 0.45mm solid var(--grid-color);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 頂部標題與訂正區 (高 22mm) */
+  .sheet-header {
+    width: 160mm;
+    height: 22mm;
+    border-bottom: 0.35mm solid var(--grid-color);
+    display: flex;
+    align-items: stretch;
+    flex-shrink: 0;
+  }
+
+  .header-title-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 0 4mm;
+  }
+
+  .header-input {
+    width: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--kai-font);
+    font-size: 15pt;
+    color: var(--grid-color);
+  }
+
+  .header-input::placeholder {
+    color: rgba(115, 159, 53, 0.38);
+    font-size: 11.5pt;
+  }
+
+  /* 右上角「訂正」對齊最右側第1行的 15mm 田字格 */
+  .correction-box {
+    width: 20mm;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+  }
+
+  .correction-text {
+    width: 15mm;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1mm;
+    font-family: var(--kai-font);
+    font-size: 13pt;
+    line-height: 1.1;
+    color: var(--grid-color);
+    user-select: none;
+  }
+
+  /* 上半部 7 列 / 下半部 7 列 (7 × 15mm = 105mm) */
+  .grid-half {
+    width: 160mm;
+    height: 105mm;
+    display: flex;
+    flex-direction: row;
+    flex-shrink: 0;
+  }
+
+  /* 中間雙線分隔區 (2mm) */
+  .mid-divider {
+    width: 160mm;
+    height: 2mm;
+    border-top: 0.35mm solid var(--grid-color);
+    border-bottom: 0.35mm solid var(--grid-color);
+    background: #ffffff;
+    flex-shrink: 0;
+  }
+
+  /* 單一行 (寬 20mm = 15mm 田字格 + 5mm 注音欄) */
+  .col-strip {
+    width: 20mm;
+    height: 105mm;
+    display: flex;
+    flex-direction: column;
+    border-right: 0.3mm solid var(--grid-color);
+    flex-shrink: 0;
+  }
+
+  .col-strip:last-child {
+    border-right: none;
+  }
+
+  /* 單一列單元 (高 15mm) */
+  .cell-row {
+    width: 100%;
+    height: 15mm;
+    display: flex;
+    flex-direction: row;
+    border-bottom: 0.3mm solid var(--grid-color);
+    flex-shrink: 0;
+  }
+
+  .cell-row:last-child {
+    border-bottom: none;
+  }
+
+  /* 正方形田字格 (15mm × 15mm) */
+  .char-box {
+    width: 15mm;
+    height: 100%;
+    border-right: 0.3mm solid var(--grid-color);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* 注音格 (寬 5mm) */
+  .bopomofo-box {
+    width: 5mm;
+    flex: 1;
+    height: 100%;
+  }
+
+  /* ===== 田字格虛線（預設） ===== */
+  .grid-style-field .char-box::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 0.2mm dashed var(--grid-color);
+    opacity: 0.78;
+    pointer-events: none;
+  }
+
+  .grid-style-field .char-box::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 0;
+    border-top: 0.2mm dashed var(--grid-color);
+    opacity: 0.78;
+    pointer-events: none;
+  }
+
+  /* ===== 新九宮格虛線（可切換） ===== */
+  .grid-style-newnine .char-box::before {
+    content: "";
+    position: absolute;
+    left: 28.8%;
+    right: 28.8%;
+    top: 0;
+    bottom: 0;
+    border-left: 0.2mm dashed var(--grid-color);
+    border-right: 0.2mm dashed var(--grid-color);
+    opacity: 0.78;
+    pointer-events: none;
+  }
+
+  .grid-style-newnine .char-box::after {
+    content: "";
+    position: absolute;
+    top: 24.6%;
+    bottom: 24.6%;
+    left: 0;
+    right: 0;
+    border-top: 0.2mm dashed var(--grid-color);
+    border-bottom: 0.2mm dashed var(--grid-color);
+    opacity: 0.78;
+    pointer-events: none;
+  }
+
+  /* ===== 全格皆可編輯的生字輸入框 ===== */
+  .char-input {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    text-align: center;
+    font-family: var(--kai-font);
+    font-size: var(--char-size);
+    line-height: 1;
+    color: var(--char-color);
+    padding: 0;
+    margin: 0;
+    transform: translateY(var(--char-offset-y));
+    caret-color: #1f6feb;
+    cursor: text;
+  }
+
+  .char-input:hover {
+    background: rgba(115, 159, 53, 0.08);
+  }
+
+  .char-input:focus {
+    background: rgba(31, 111, 235, 0.13);
+  }
+
+  /* ===== A4 列印專用樣式 ===== */
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  @media print {
+    html, body {
+      background: #ffffff !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    .toolbar,
+    .page-badge {
+      display: none !important;
+    }
+
+    .pages-wrap {
+      padding: 0 !important;
+      gap: 0 !important;
+      display: block !important;
+    }
+
+    .page-container {
+      page-break-after: always;
+      break-after: page;
+    }
+
+    .page-container:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    .a4-page {
+      box-shadow: none !important;
+      margin: 0 !important;
+    }
+
+    .char-input,
+    .char-input:hover,
+    .char-input:focus {
+      background: transparent !important;
+    }
+
+    .header-input::placeholder {
+      color: transparent !important;
+    }
+  }
+</style>
+</head>
+<body class="grid-style-field">
+
+<header class="toolbar">
+  <div class="toolbar-inner">
+    <div class="toolbar-row">
+      <div class="toolbar-title">8×14 全格可編輯生字簿（15×15mm 田字格・5mm 注音欄・三頁 A4）</div>
+
+      <div class="ctrl-group">
+        <label for="gridSelect">格線</label>
+        <select id="gridSelect">
+          <option value="field" selected>田字格</option>
+          <option value="newnine">新九宮格</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="colorSelect">字色</label>
+        <select id="colorSelect">
+          <option value="#739f35" selected>草綠色（同格線）</option>
+          <option value="#000000">純黑色</option>
+          <option value="#9e9e9e">淺灰描紅</option>
+        </select>
+      </div>
+
+      <button class="btn btn-print" id="printBtn">列印 / 存成 PDF（A4）</button>
+    </div>
+
+    <div class="toolbar-row">
+      <div class="ctrl-group">
+        <label for="batchModeSelect">批次填入方式</label>
+        <select id="batchModeSelect">
+          <option value="full" selected>每行第 1 格（每頁 8 字）</option>
+          <option value="half">上下半部第 1 格（每頁 16 字）</option>
+          <option value="seq">逐格連續填入（每頁 112 格）</option>
+        </select>
+      </div>
+
+      <input type="text" id="batchInput" class="batch-input" placeholder="可貼上生字或詞語（留空可改用滑鼠點選任意一格自由輸入）">
+      <button class="btn btn-primary" id="batchFillBtn">一鍵填入</button>
+
+      <div class="ctrl-group">
+        <label for="sizeRange">字體 <span id="sizeVal">32</span>pt</label>
+        <input type="range" id="sizeRange" min="24" max="40" step="1" value="32">
+      </div>
+
+      <div class="ctrl-group">
+        <label for="offsetRange">上下微調 <span id="offsetVal">0.0</span>mm</label>
+        <input type="range" id="offsetRange" min="-2.5" max="2.5" step="0.2" value="0">
+      </div>
+
+      <button class="btn btn-danger" id="clearBtn">清空全部</button>
+    </div>
+
+    <div class="tip-bar">
+      <span>• <b>每一格皆可自由點擊編輯</b>，支援方向鍵移動與按 Enter 自動往下一格</span>
+      <span>• 已優先套用字嗨標楷體／Mac 標楷體；列印時請確認紙張為 <b>A4</b>、縮放比例 <b>100%</b>（尺寸精準為 15×15mm）</span>
+    </div>
+  </div>
+</header>
+
+<main class="pages-wrap" id="pagesWrap"></main>
+
+<script>
+(function () {
+  const TOTAL_PAGES = 3;
+  const COLS = 8;
+  const ROWS_PER_HALF = 7;
+  const TOTAL_ROWS = 14;
+  const STORAGE_KEY = 'char_practice_8x14_15mm_3pages_v2';
+
+  const pagesWrap = document.getElementById('pagesWrap');
+  const gridSelect = document.getElementById('gridSelect');
+  const colorSelect = document.getElementById('colorSelect');
+  const batchModeSelect = document.getElementById('batchModeSelect');
+  const sizeRange = document.getElementById('sizeRange');
+  const sizeVal = document.getElementById('sizeVal');
+  const offsetRange = document.getElementById('offsetRange');
+  const offsetVal = document.getElementById('offsetVal');
+  const batchInput = document.getElementById('batchInput');
+  const batchFillBtn = document.getElementById('batchFillBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const printBtn = document.getElementById('printBtn');
+
+  function focusCell(page, rtlCol, rowIdx) {
+    const target = document.querySelector(
+      `.char-input[data-page="${page}"][data-rtl-col="${rtlCol}"][data-row="${rowIdx}"]`
+    );
+    if (target) target.focus();
+  }
+
+  function buildHalfGrid(pageIdx, halfIndex) {
+    const halfEl = document.createElement('div');
+    halfEl.className = 'grid-half';
+    const rowOffset = halfIndex * ROWS_PER_HALF; // 0 for top (0..6), 7 for bot (7..13)
+
+    // 畫面由左至右建立 8 行，對應傳統由右至左行號：colIdx=0 為第8行，colIdx=7 為第1行
+    for (let colIdx = 0; colIdx < COLS; colIdx++) {
+      const rtlColNum = COLS - colIdx; // 8, 7, ..., 1
+      const colEl = document.createElement('div');
+      colEl.className = 'col-strip';
+
+      for (let r = 0; r < ROWS_PER_HALF; r++) {
+        const globalRow = rowOffset + r; // 0..13
+        const rowEl = document.createElement('div');
+        rowEl.className = 'cell-row';
+
+        const charBox = document.createElement('div');
+        charBox.className = 'char-box';
+
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'char-input';
+        inp.dataset.page = pageIdx;
+        inp.dataset.rtlCol = rtlColNum;
+        inp.dataset.row = globalRow;
+        inp.setAttribute('aria-label', `第${pageIdx + 1}頁 第${rtlColNum}行 第${globalRow + 1}格`);
+        inp.autocomplete = 'off';
+        inp.spellcheck = false;
+
+        let composing = false;
+        inp.addEventListener('compositionstart', () => { composing = true; });
+        inp.addEventListener('compositionend', () => {
+          composing = false;
+          saveState();
+        });
+        inp.addEventListener('input', () => {
+          if (!composing) saveState();
+        });
+
+        // 鍵盤方向鍵與 Enter 順暢導覽（組字中不攔截）
+        inp.addEventListener('keydown', (e) => {
+          if (composing || e.isComposing) return;
+          const p = Number(inp.dataset.page);
+          const c = Number(inp.dataset.rtlCol);
+          const row = Number(inp.dataset.row);
+
+          if (e.key === 'Enter' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (row + 1 < TOTAL_ROWS) {
+              focusCell(p, c, row + 1);
+            } else if (c + 1 <= COLS) {
+              focusCell(p, c + 1, 0);
+            } else if (p + 1 < TOTAL_PAGES) {
+              focusCell(p + 1, 1, 0);
+            }
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (row > 0) focusCell(p, c, row - 1);
+          } else if (e.key === 'ArrowLeft') {
+            // 畫面往左 = 行號 +1（傳統由右至左）
+            e.preventDefault();
+            if (c + 1 <= COLS) focusCell(p, c + 1, row);
+          } else if (e.key === 'ArrowRight') {
+            // 畫面往右 = 行號 -1
+            e.preventDefault();
+            if (c > 1) focusCell(p, c - 1, row);
+          }
+        });
+
+        charBox.appendChild(inp);
+
+        const bopoBox = document.createElement('div');
+        bopoBox.className = 'bopomofo-box';
+
+        rowEl.appendChild(charBox);
+        rowEl.appendChild(bopoBox);
+        colEl.appendChild(rowEl);
+      }
+
+      halfEl.appendChild(colEl);
+    }
+
+    return halfEl;
+  }
+
+  function buildPages() {
+    pagesWrap.innerHTML = '';
+    for (let p = 0; p < TOTAL_PAGES; p++) {
+      const container = document.createElement('div');
+      container.className = 'page-container';
+
+      const badge = document.createElement('div');
+      badge.className = 'page-badge';
+      badge.textContent = `第 ${p + 1} 頁 / 共 ${TOTAL_PAGES} 頁（A4 直式・8×14・田字格 15×15mm・注音欄 5mm）`;
+
+      const page = document.createElement('section');
+      page.className = 'a4-page';
+
+      const frame = document.createElement('div');
+      frame.className = 'sheet-frame';
+
+      // Header
+      const header = document.createElement('div');
+      header.className = 'sheet-header';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'header-title-wrap';
+      const titleInput = document.createElement('input');
+      titleInput.type = 'text';
+      titleInput.className = 'header-input';
+      titleInput.dataset.headerPage = p;
+      titleInput.placeholder = '可選填：課次／班級／姓名（留白列印時不顯示）';
+      titleInput.addEventListener('input', saveState);
+      titleWrap.appendChild(titleInput);
+
+      const corrBox = document.createElement('div');
+      corrBox.className = 'correction-box';
+      const corrText = document.createElement('div');
+      corrText.className = 'correction-text';
+      corrText.innerHTML = '<span>訂</span><span>正</span>';
+      corrBox.appendChild(corrText);
+
+      header.appendChild(titleWrap);
+      header.appendChild(corrBox);
+
+      const topHalf = buildHalfGrid(p, 0);
+      const midDiv = document.createElement('div');
+      midDiv.className = 'mid-divider';
+      const botHalf = buildHalfGrid(p, 1);
+
+      frame.appendChild(header);
+      frame.appendChild(topHalf);
+      frame.appendChild(midDiv);
+      frame.appendChild(botHalf);
+
+      page.appendChild(frame);
+      container.appendChild(badge);
+      container.appendChild(page);
+      pagesWrap.appendChild(container);
+    }
+  }
+
+  function getBatchTargets() {
+    const mode = batchModeSelect.value;
+    const targets = [];
+    for (let p = 0; p < TOTAL_PAGES; p++) {
+      if (mode === 'full') {
+        for (let c = 1; c <= COLS; c++) {
+          const el = document.querySelector(`.char-input[data-page="${p}"][data-rtl-col="${c}"][data-row="0"]`);
+          if (el) targets.push(el);
+        }
+      } else if (mode === 'half') {
+        for (let c = 1; c <= COLS; c++) {
+          const el = document.querySelector(`.char-input[data-page="${p}"][data-rtl-col="${c}"][data-row="0"]`);
+          if (el) targets.push(el);
+        }
+        for (let c = 1; c <= COLS; c++) {
+          const el = document.querySelector(`.char-input[data-page="${p}"][data-rtl-col="${c}"][data-row="7"]`);
+          if (el) targets.push(el);
+        }
+      } else {
+        // seq: 由右至左、由上至下逐格連續填入
+        for (let c = 1; c <= COLS; c++) {
+          for (let r = 0; r < TOTAL_ROWS; r++) {
+            const el = document.querySelector(`.char-input[data-page="${p}"][data-rtl-col="${c}"][data-row="${r}"]`);
+            if (el) targets.push(el);
+          }
+        }
+      }
+    }
+    return targets;
+  }
+
+  function applySettings() {
+    document.body.classList.toggle('grid-style-field', gridSelect.value === 'field');
+    document.body.classList.toggle('grid-style-newnine', gridSelect.value === 'newnine');
+
+    document.documentElement.style.setProperty('--char-color', colorSelect.value);
+    document.documentElement.style.setProperty('--char-size', sizeRange.value + 'pt');
+    document.documentElement.style.setProperty('--char-offset-y', offsetRange.value + 'mm');
+
+    sizeVal.textContent = sizeRange.value;
+    offsetVal.textContent = Number(offsetRange.value).toFixed(1);
+  }
+
+  function saveState() {
+    const chars = {};
+    document.querySelectorAll('.char-input').forEach(inp => {
+      if (inp.value) {
+        const key = `${inp.dataset.page}_${inp.dataset.rtlCol}_${inp.dataset.row}`;
+        chars[key] = inp.value;
+      }
+    });
+    const headers = {};
+    document.querySelectorAll('.header-input').forEach(inp => {
+      if (inp.value) headers[inp.dataset.headerPage] = inp.value;
+    });
+    const state = {
+      grid: gridSelect.value,
+      color: colorSelect.value,
+      batchMode: batchModeSelect.value,
+      size: sizeRange.value,
+      offset: offsetRange.value,
+      chars,
+      headers
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {}
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const state = JSON.parse(raw);
+      if (state.grid) gridSelect.value = state.grid;
+      if (state.color) colorSelect.value = state.color;
+      if (state.batchMode) batchModeSelect.value = state.batchMode;
+      if (state.size) sizeRange.value = state.size;
+      if (state.offset !== undefined) offsetRange.value = state.offset;
+
+      if (state.chars) {
+        document.querySelectorAll('.char-input').forEach(inp => {
+          const key = `${inp.dataset.page}_${inp.dataset.rtlCol}_${inp.dataset.row}`;
+          if (state.chars[key]) inp.value = state.chars[key];
+        });
+      }
+      if (state.headers) {
+        document.querySelectorAll('.header-input').forEach(inp => {
+          if (state.headers[inp.dataset.headerPage]) {
+            inp.value = state.headers[inp.dataset.headerPage];
+          }
+        });
+      }
+    } catch (e) {}
+  }
+
+  [gridSelect, colorSelect, batchModeSelect, sizeRange, offsetRange].forEach(el => {
+    el.addEventListener('input', () => {
+      applySettings();
+      saveState();
+    });
+  });
+
+  batchFillBtn.addEventListener('click', () => {
+    const chars = Array.from(batchInput.value.replace(/\s+/g, ''));
+    if (!chars.length) return;
+    const targets = getBatchTargets();
+    targets.forEach((inp, idx) => {
+      if (idx < chars.length) inp.value = chars[idx];
+    });
+    saveState();
+  });
+
+  clearBtn.addEventListener('click', () => {
+    if (!confirm('確定要清空三頁所有生字與標題嗎？')) return;
+    document.querySelectorAll('.char-input, .header-input').forEach(inp => {
+      inp.value = '';
+    });
+    batchInput.value = '';
+    saveState();
+  });
+
+  printBtn.addEventListener('click', () => {
+    window.print();
+  });
+
+  buildPages();
+  loadState();
+  applySettings();
+})();
+</script>
+</body>
+</html>
