@@ -709,14 +709,11 @@
   // 逐行連續填入：一行 8 字自動換行，每頁 14 行（亦支援手動換行）
   function fillRowByRow(rawText) {
     const dir = rowDirSelect.value; // 'ltr' or 'rtl'
-    const rawLines = rawText.replace(/
-/g, '
-').split('
-');
+    const rawLines = rawText.replace(/\r\n/g, '\n').split('\n');
     const wrappedRows = [];
 
     for (const rawLine of rawLines) {
-      const chars = Array.from(rawLine.replace(/[ 	　]+/g, ''));
+      const chars = Array.from(rawLine.replace(/[ \t\u3000]+/g, ''));
       if (chars.length === 0) {
         wrappedRows.push([]);
       } else {
