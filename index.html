@@ -95,9 +95,17 @@
     min-width: 220px;
     padding: 6px 10px;
     font-size: 14px;
+    line-height: 1.4;
     border: 1px solid #c5cfd9;
     border-radius: 6px;
     font-family: var(--kai-font);
+    resize: vertical;
+    min-height: 34px;
+    max-height: 110px;
+  }
+
+  .hidden {
+    display: none !important;
   }
 
   .btn {
@@ -466,11 +474,19 @@
         <select id="batchModeSelect">
           <option value="full" selected>每行第 1 格（每頁 8 字）</option>
           <option value="half">上下半部第 1 格（每頁 16 字）</option>
-          <option value="seq">逐格連續填入（每頁 112 格）</option>
+          <option value="row">逐行連續填入，一行8字自動換行（每頁14行）</option>
         </select>
       </div>
 
-      <input type="text" id="batchInput" class="batch-input" placeholder="可貼上生字或詞語（留空可改用滑鼠點選任意一格自由輸入）">
+      <div class="ctrl-group hidden" id="rowDirGroup">
+        <label for="rowDirSelect">橫向順序</label>
+        <select id="rowDirSelect">
+          <option value="ltr" selected>由左至右</option>
+          <option value="rtl">由右至左</option>
+        </select>
+      </div>
+
+      <textarea id="batchInput" class="batch-input" rows="1" placeholder="可貼上生字、詞語或短文（逐行模式支援一行8字自動換行，亦可按 Enter 手動換行）"></textarea>
       <button class="btn btn-primary" id="batchFillBtn">一鍵填入</button>
 
       <div class="ctrl-group">
@@ -507,6 +523,8 @@
   const gridSelect = document.getElementById('gridSelect');
   const colorSelect = document.getElementById('colorSelect');
   const batchModeSelect = document.getElementById('batchModeSelect');
+  const rowDirGroup = document.getElementById('rowDirGroup');
+  const rowDirSelect = document.getElementById('rowDirSelect');
   const sizeRange = document.getElementById('sizeRange');
   const sizeVal = document.getElementById('sizeVal');
   const offsetRange = document.getElementById('offsetRange');
@@ -683,22 +701,52 @@
           const el = document.querySelector(`.char-input[data-page="${p}"][data-rtl-col="${c}"][data-row="7"]`);
           if (el) targets.push(el);
         }
-      } else {
-        // seq: 由右至左、由上至下逐格連續填入
-        for (let c = 1; c <= COLS; c++) {
-          for (let r = 0; r < TOTAL_ROWS; r++) {
-            const el = document.querySelector(`.char-input[data-page="${p}"][data-rtl-col="${c}"][data-row="${r}"]`);
-            if (el) targets.push(el);
-          }
-        }
       }
     }
     return targets;
   }
 
+  // 逐行連續填入：一行 8 字自動換行，每頁 14 行（亦支援手動換行）
+  function fillRowByRow(rawText) {
+    const dir = rowDirSelect.value; // 'ltr' or 'rtl'
+    const rawLines = rawText.replace(/
+/g, '
+').split('
+');
+    const wrappedRows = [];
+
+    for (const rawLine of rawLines) {
+      const chars = Array.from(rawLine.replace(/[ 	　]+/g, ''));
+      if (chars.length === 0) {
+        wrappedRows.push([]);
+      } else {
+        for (let i = 0; i < chars.length; i += COLS) {
+          wrappedRows.push(chars.slice(i, i + COLS));
+        }
+      }
+    }
+
+    const maxRows = TOTAL_PAGES * TOTAL_ROWS; // 3 頁 × 14 行 = 42 行
+    for (let gRow = 0; gRow < wrappedRows.length && gRow < maxRows; gRow++) {
+      const pageIdx = Math.floor(gRow / TOTAL_ROWS);
+      const rowIdx = gRow % TOTAL_ROWS;
+      const lineChars = wrappedRows[gRow];
+
+      for (let i = 0; i < lineChars.length; i++) {
+        const rtlCol = (dir === 'ltr') ? (COLS - i) : (i + 1);
+        const el = document.querySelector(
+          `.char-input[data-page="${pageIdx}"][data-rtl-col="${rtlCol}"][data-row="${rowIdx}"]`
+        );
+        if (el) el.value = lineChars[i];
+      }
+    }
+  }
+
   function applySettings() {
     document.body.classList.toggle('grid-style-field', gridSelect.value === 'field');
     document.body.classList.toggle('grid-style-newnine', gridSelect.value === 'newnine');
+
+    rowDirGroup.classList.toggle('hidden', batchModeSelect.value !== 'row');
 
     document.documentElement.style.setProperty('--char-color', colorSelect.value);
     document.documentElement.style.setProperty('--char-size', sizeRange.value + 'pt');
@@ -724,6 +772,7 @@
       grid: gridSelect.value,
       color: colorSelect.value,
       batchMode: batchModeSelect.value,
+      rowDir: rowDirSelect.value,
       size: sizeRange.value,
       offset: offsetRange.value,
       chars,
@@ -741,7 +790,10 @@
       const state = JSON.parse(raw);
       if (state.grid) gridSelect.value = state.grid;
       if (state.color) colorSelect.value = state.color;
-      if (state.batchMode) batchModeSelect.value = state.batchMode;
+      if (state.batchMode) {
+        batchModeSelect.value = (state.batchMode === 'seq') ? 'row' : state.batchMode;
+      }
+      if (state.rowDir) rowDirSelect.value = state.rowDir;
       if (state.size) sizeRange.value = state.size;
       if (state.offset !== undefined) offsetRange.value = state.offset;
 
@@ -761,7 +813,7 @@
     } catch (e) {}
   }
 
-  [gridSelect, colorSelect, batchModeSelect, sizeRange, offsetRange].forEach(el => {
+  [gridSelect, colorSelect, batchModeSelect, rowDirSelect, sizeRange, offsetRange].forEach(el => {
     el.addEventListener('input', () => {
       applySettings();
       saveState();
@@ -769,12 +821,17 @@
   });
 
   batchFillBtn.addEventListener('click', () => {
-    const chars = Array.from(batchInput.value.replace(/\s+/g, ''));
-    if (!chars.length) return;
-    const targets = getBatchTargets();
-    targets.forEach((inp, idx) => {
-      if (idx < chars.length) inp.value = chars[idx];
-    });
+    if (!batchInput.value.trim()) return;
+    if (batchModeSelect.value === 'row') {
+      fillRowByRow(batchInput.value);
+    } else {
+      const chars = Array.from(batchInput.value.replace(/\s+/g, ''));
+      if (!chars.length) return;
+      const targets = getBatchTargets();
+      targets.forEach((inp, idx) => {
+        if (idx < chars.length) inp.value = chars[idx];
+      });
+    }
     saveState();
   });
 
